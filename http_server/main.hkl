@@ -79,7 +79,7 @@ List<uint8> random_bytes(copy int count) {
             (borrow out).push(((value >> 24) & 255) as uint8);
         }
     } else {
-        ptr<uint8> buffer = hkl_mem_alloc(copy count);
+        ptr<uint8> buffer = unsafe { hkl_mem_alloc(copy count); };
         unsafe {
             ptr<uint8> file = net_open_file(str_start("/dev/urandom"), str_start("rb"));
             if (file as int) == 0 {
@@ -91,7 +91,7 @@ List<uint8> random_bytes(copy int count) {
                 (borrow out).push(copy buffer[i]);
             }
         }
-        hkl_mem_free(copy buffer);
+        unsafe { hkl_mem_free(copy buffer); }
     }
     return out;
 }
@@ -390,7 +390,7 @@ int hex_digit(copy uint8 byte) {
 // Reads one request from a connection. Gives `none` if it is not one, or too large.
 Request? read_request(copy int client) {
     int room = 16384;
-    ptr<uint8> buffer = hkl_mem_alloc(copy room);
+    ptr<uint8> buffer = unsafe { hkl_mem_alloc(copy room); };
     mut String text = new String("");
     mut int head_end = -1;
     mut int wanted = -1;
@@ -415,7 +415,7 @@ Request? read_request(copy int client) {
             break;
         }
     }
-    hkl_mem_free(copy buffer);
+    unsafe { hkl_mem_free(copy buffer); }
     if head_end < 0 || wanted < 0 || (ref text).len() < wanted || (ref text).len() > 65536 {
         return none;
     }
@@ -571,9 +571,9 @@ void handle(borrow Server server, copy int client, ref Request request) {
 // A socket that listens on this machine only, or -1.
 int listen_on(copy int number) {
     if on_windows() {
-        ptr<uint8> data = hkl_mem_alloc(512);
+        ptr<uint8> data = unsafe { hkl_mem_alloc(512); };
         int32 started = unsafe { net_startup(514, copy data); };
-        hkl_mem_free(copy data);
+        unsafe { hkl_mem_free(copy data); }
         if started != 0 {
             return -1;
         }
@@ -593,7 +593,7 @@ int listen_on(copy int number) {
         }
     }
     // The address: the kind (internet), the port, and 127.0.0.1, in 16 bytes.
-    ptr<uint8> address = hkl_mem_alloc(16);
+    ptr<uint8> address = unsafe { hkl_mem_alloc(16); };
     unsafe {
         for (int i in 0..16) {
             address[i] = 0;
@@ -610,7 +610,7 @@ int listen_on(copy int number) {
         address[7] = 1;
     }
     int32 bound = unsafe { net_bind(copy handle, copy address, 16); };
-    hkl_mem_free(copy address);
+    unsafe { hkl_mem_free(copy address); }
     if bound != 0 {
         return -1;
     }

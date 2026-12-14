@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/Hyper-Kepler-Language/hkl/main/icon/hkl.svg" alt="hkl" width="96">
+
 # examples
 
 Programs in [hkl](https://github.com/Hyper-Kepler-Language/hkl), from `hello.hkl` to a

@@ -40,7 +40,7 @@ ref<a> str longest<a>(ref<a> str x, ref<a> str y) {
 }
 
 type Parser<a> {
-    ref<a> str source;
+    ref str source;
     int position;
 }
 
