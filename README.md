@@ -1,0 +1,8 @@
+# examples
+
+Programs in [hkl](https://github.com/Hyper-Kepler-Language/hkl), from `hello.hkl` to a
+web server. Each file is a program of its own (`hklc run hello.hkl`); a directory with
+an `hkl.toml` is a package, run through its `main.hkl`.
+
+In hkl this is the submodule `examples/`, and its tests check that the compiler
+accepts every program here.
