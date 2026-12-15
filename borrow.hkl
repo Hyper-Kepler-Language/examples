@@ -22,8 +22,7 @@ extend Account {
 }
 
 void close(move Account account) {
-    print("closing ");
-    println((ref account.owner).as_str());
+    println(ref format "closing {account.owner}");
 }
 
 int total(ref List<Account> accounts) {
@@ -41,7 +40,7 @@ int main() {
     // A reference lasts until its last use.
     ref String name = (ref savings).owner();
     // (borrow savings).deposit(5);    // `savings` cannot be borrowed for changing: `name` still refers to it
-    println((ref name).as_str());
+    println(ref name);
     (borrow savings).deposit(5);       // fine: `name` is not used any more
 
     // A view of a `String` keeps it from changing.
@@ -50,7 +49,7 @@ int main() {
     // (borrow greeting).push_str("!");  // `greeting` cannot be borrowed for changing: `view` still refers to it
     println(ref view);
     (borrow greeting).push_str("!");
-    println((ref greeting).as_str());
+    println(ref greeting);
 
     // A moved value is gone.
     Account old = new Account(new String("Bob"), 1);
@@ -60,8 +59,6 @@ int main() {
     mut List<Account> accounts = new List<Account>();
     (borrow accounts).push(move savings);
     (borrow accounts).push(new Account(new String("Cy"), 20));
-    print("total: ");
-    print_int(total(ref accounts));
-    println("");
+    println(ref format "total: {total(ref accounts)}");
     return 0;
 }

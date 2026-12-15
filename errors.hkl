@@ -1,74 +1,50 @@
-// Errors and conversion between error types.
+// Errors, and how one kind of error becomes another.
 
+import std::io;
 import std::string;
+import std::text;
+import std::fs;
 
+// What can go wrong when a setting is read: its own mistake, or one of the file.
 enum ConfigError {
     String BadSyntax,
     Error FileProblem,
 }
 
+// `?` calls this where an `Error` meets a function that gives a `ConfigError`.
 extend ConfigError with From<Error> {
     ConfigError from(move Error e) {
         return ConfigError::FileProblem(move e);
     }
 }
 
-type Config {
-    public String name;
-    int32 retries;
-}
-
-extern "C" {
-    int32 puts(copy ptr<uint8> text);
-}
-
-String! read_file(ref str path) {
-    return Error::NotFound;
-}
-
-Config!ConfigError load(ref str path) {
-    String text = read_file(ref path)?;
-    if (ref text).is_empty() {
-        return ConfigError::BadSyntax(new String("empty file"));
+// How often to try again, written as a number.
+int!ConfigError parse(ref str text) {
+    switch by parse_int(trim(ref text)) {
+        some retries => { return retries; }
+        none => { return ConfigError::BadSyntax(format "`{text}` is not a number"); }
     }
-    return new Config(move text, 3);
 }
 
-// The long form means exactly the same as `Config!ConfigError`.
-errorable<Config, ConfigError> load_default() {
-    return load("default.cfg");
+int!ConfigError load(ref str path) {
+    String text = read_file(ref path)?;      // an `Error` becomes a `ConfigError`
+    return parse(ref text);
 }
 
-bool contains(ref int[] items, copy int wanted) {
-    mut int i = 0;
-    while i < (ref items).len() {
-        if items[i] == wanted {
-            return true;
-        } else if items[i] > wanted {
-            break;
-        }
-        i += 1;
+// The long form means exactly the same as `int!ConfigError`.
+void report(move errorable<int, ConfigError> result) {
+    switch by result {
+        ok retries => { println(ref format "retries: {retries}"); }
+        error ConfigError::BadSyntax why => { println(ref format "bad syntax: {why}"); }
+        error ConfigError::FileProblem e => { println(ref format "cannot read the file: {e}"); }
     }
-    return false;
 }
 
-// The result mode is part of the signature: this hands back a copy of the field.
-copy int32 retries_of(ref Config config) {
-    return config.retries;
-}
-
-int32? first_retry(ref Config config) {
-    if config.retries == 0 {
-        return none;
-    }
-    int32 count = copy config.retries;
-    return count;
-}
-
-str describe(copy int code) {
-    return switch by code {
-        0 => "ok",
-        1 => "warning",
-        default => "error",
-    };
+int main() {
+    report(load("retries.cfg"));             // there is no such file
+    report(parse("three"));
+    report(parse(" 3 "));
+    // `or` gives a value in place of the error, and drops the error.
+    println(ref format "with a default: {load("retries.cfg").or(5)}");
+    return 0;
 }

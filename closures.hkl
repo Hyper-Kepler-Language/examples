@@ -3,21 +3,14 @@
 
 import std::io;
 import std::list;
+import std::string;
+import std::container;
 
+// A function that takes a function. Its type says what it is given and gives back.
 void each(ref List<int> items, copy function<void(copy int)> action) {
     for (int item in ref items) {
         action(copy item);
     }
-}
-
-List<int> keep(ref List<int> items, copy function<bool(copy int)> wanted) {
-    mut List<int> out = new List<int>();
-    for (int item in ref items) {
-        if wanted(copy item) {
-            (borrow out).push(copy item);
-        }
-    }
-    return out;
 }
 
 int main() {
@@ -28,19 +21,17 @@ int main() {
 
     // `copy limit` takes the value as it is now.
     int limit = 5;
-    List<int> small = keep(ref numbers, function bool(copy int x) with (copy limit) { return x < limit; });
+    List<int> small = copied((ref numbers).each())
+        .filter(function bool(ref int x) with (copy limit) { return x < limit; })
+        .collect();
 
     // `borrow total` lets the closure change the variable.
     mut int total = 0;
     each(ref small, function void(copy int x) with (borrow total) { total += x; });
-    print("sum of the small ones: ");
-    print_int(copy total);
-    println("");
+    println(ref format "sum of the small ones: {total}");
 
     // A closure that captures nothing is a plain function.
     (borrow numbers).sort_by(function bool(ref int a, ref int b) { return a > b; });
-    print("largest: ");
-    print_int(copy numbers[0]);
-    println("");
+    println(ref format "largest: {numbers[0]}");
     return 0;
 }

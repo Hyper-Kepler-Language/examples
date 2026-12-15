@@ -1,6 +1,6 @@
 // Live values: a routine shows how far it is while it runs.
 //
-//   hklc run examples/concurrency/progress.hkl
+//   hklc run concurrency/progress.hkl
 
 import std::io;
 import std::string;
@@ -25,7 +25,7 @@ routine<float progress = 0.0> int sum_to(copy int n) {
 // Values that belong together are one live value. It is assigned as a whole.
 routine<Status status = new Status(0, 5)> void download() {
     for (int i in 0..5) {
-        switch by pause(20) { ok => {} error e => {} }
+        pause(20);
         status = new Status(i + 1, 5);
     }
 }
@@ -50,11 +50,10 @@ int main() {
     }
     // Reading a live value gives a copy of it as it is at that moment.
     while progress[2] < 1.0 {
-        switch by pause(1) { ok => {} error e => {} }
+        pause(1);
     }
     wait tasks;
-    int big = copy sums[2];
-    println(ref format "sum: {big}");
+    println(ref format "sum: {sums[2]}");
 
     // 2. `update()` waits for the next change instead of looking again and again.
     //    The loop ends when the task is done. A reader that is slow misses values
@@ -79,8 +78,7 @@ int main() {
 
     // 4. Naming them is not required. In an ordinary call, and in an `invoke`
     //    without names, what the routine assigns is dropped.
-    int plain = sum_to(10);
-    println(ref format "plain: {plain}");
+    println(ref format "plain: {sum_to(10)}");
 
     // 5. A routine kept as a value. The types of its live values are part of the
     //    type, so an `invoke` through it can name them. Kept as a value without
@@ -97,7 +95,6 @@ int main() {
     routine function<int(copy int)> quiet = sum_to;
     function<int(copy int)> direct = sum_to;
     int quietly = wait invoke quiet(10);
-    int directly = direct(10);
-    println(ref format "quiet: {quietly}, direct: {directly}");
+    println(ref format "quiet: {quietly}, direct: {direct(10)}");
     return 0;
 }

@@ -1,4 +1,4 @@
-// A program made of several files. Run it with `hklc run examples/modules/main.hkl`.
+// A program made of several files. Run it with `hklc run modules/main.hkl`.
 //
 // `import geometry::shapes;` reads `geometry/shapes.hkl`, looked up from the directory
 // of this file. What a file declares without a word is visible in the other files of
@@ -6,24 +6,18 @@
 // only in itself.
 
 import std::io;
+import std::string;
 import geometry::shapes;
 import counter;
 
 int main() {
     Rect room = new Rect(4, 5);
-    print("area: ");
-    print_int((ref room).area());
-    println("");
-
-    print("doubled: ");
-    print_int(double_area(ref room));
-    println("");
+    println(ref format "area: {(ref room).area()}");
+    println(ref format "doubled: {double_area(ref room)}");
 
     mut Counter clicks = new Counter();
     (borrow clicks).bump();
     (borrow clicks).bump();
-    print("clicks: ");
-    print_int((ref clicks).count());
-    println("");
+    println(ref format "clicks: {(ref clicks).count()}");
     return 0;
 }

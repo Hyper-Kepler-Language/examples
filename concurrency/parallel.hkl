@@ -1,6 +1,6 @@
 // Loops whose parts run at the same time.
 //
-//   hklc run examples/concurrency/parallel.hkl
+//   hklc run concurrency/parallel.hkl
 //
 // `invoke for` splits a range of numbers into parts, one for every processor of the
 // machine (or as many as the environment variable `HKL_THREADS` says), and runs the
@@ -19,20 +19,14 @@ type Image {
 
 extend Image {
     Image new(copy int width, copy int height) {
-        mut List<int> pixels = new List<int>();
-        for (int i in 0..width * height) {
-            (borrow pixels).push(0);
-        }
-        return Image { width = copy width; height = copy height; pixels = move pixels; };
+        return Image { width = copy width; height = copy height; pixels = List<int>::filled(width * height, 0); };
     }
 
     // In a method, too: the parts read `self.width` and change the elements of
     // `self.pixels`, each only at its own numbers.
     void gradient(borrow self) {
         invoke for (int at in 0..self.width * self.height) {
-            int x = at % self.width;
-            int y = at / self.width;
-            self.pixels[at] = (x + y) % 10;
+            self.pixels[at] = (at % self.width + at / self.width) % 10;
         }
     }
 }
@@ -59,8 +53,7 @@ int main() {
         squares[i] = i * i;
     }
     // All parts are done here.
-    int last = copy squares[999];
-    println(ref format "the last square: {last}");
+    println(ref format "the last square: {squares[999]}");
 
     // 2. What the parts change together is made for that: an `Atomic` is changed
     //    through `ref`. The parts may read anything from around the loop that can
@@ -72,14 +65,10 @@ int main() {
             (ref primes).add(1);
         }
     }
-    int found = (ref primes).get();
-    println(ref format "primes below {limit}: {found}");
+    println(ref format "primes below {limit}: {(ref primes).get()}");
 
     // 3. A part has variables of its own, and its own ordinary loops.
-    mut List<int> sums = new List<int>();
-    for (int i in 0..10) {
-        (borrow sums).push(0);
-    }
+    mut List<int> sums = List<int>::filled(10, 0);
     invoke for (int i in 0..10) {
         mut int sum = 0;
         for (int k in 0..i + 1) {
@@ -87,15 +76,13 @@ int main() {
         }
         sums[i] = copy sum;
     }
-    int ninth = copy sums[9];
-    println(ref format "1 + 2 + ... + 9 = {ninth}");
+    println(ref format "1 + 2 + ... + 9 = {sums[9]}");
 
     mut Image image = new Image(8, 4);
     (borrow image).gradient();
     for (int y in 0..image.height) {
         for (int x in 0..image.width) {
-            int value = copy image.pixels[y * image.width + x];
-            print(ref format "{value}");
+            print(ref format "{image.pixels[y * image.width + x]}");
         }
         println("");
     }

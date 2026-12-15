@@ -6,8 +6,6 @@
 // A type whose fields are the parts is decided when the program is compiled: the
 // compiler knows every part and calls it directly. `auto` writes the methods that go
 // through all of them, so the type itself is three lines.
-//
-//   build\hklc run examples/components.hkl
 
 import std::io;
 import std::list;
@@ -52,15 +50,15 @@ type Wagon {
 
 extend Wagon {
     void update(borrow self) {
-        for (int i in 0..(ref self.parts).len()) {
-            (borrow self.parts[i]).update();
+        for (borrow heap<Part> part in borrow self.parts) {
+            (borrow part).update();
         }
     }
 
     int weight(ref self) {
         mut int total = 0;
-        for (int i in 0..(ref self.parts).len()) {
-            total += (ref self.parts[i]).weight();
+        for (ref heap<Part> part in ref self.parts) {
+            total += (ref part).weight();
         }
         return total;
     }
@@ -69,8 +67,8 @@ extend Wagon {
     // asked while the program runs.
     int turns(ref self) {
         mut int total = 0;
-        for (int i in 0..(ref self.parts).len()) {
-            switch by ref self.parts[i] {
+        for (ref heap<Part> part in ref self.parts) {
+            switch by ref part {
                 Wheel wheel => { total += wheel.turns; }
                 default => {}
             }
@@ -135,7 +133,7 @@ extend<P: Parts> Vehicle<P> {
 }
 
 int main() {
-    mut Wagon wagon = new Wagon(new List<heap<Part>>());
+    mut Wagon wagon = new Wagon();
     (borrow wagon.parts).push(heap new Wheel(0));
     (borrow wagon.parts).push(heap new Wheel(0));
     (borrow wagon.parts).push(heap new Seat(4));

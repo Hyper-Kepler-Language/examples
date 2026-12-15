@@ -1,6 +1,6 @@
 // A small web server.
 //
-//   hklc run --release examples/http_server.hkl [port] [directory]
+//   hklc run --release http_server.hkl [port] [directory]
 //
 // It serves the files of a directory (this one, if none is named) on a port (8080),
 // and two pages of its own: `/time` and `/roll`. Every connection is a task. A
@@ -69,10 +69,7 @@ String respond(ref str method, ref str path, ref str directory, borrow Random di
 // has been quiet for 15 seconds.
 routine void serve(move mut Connection connection, deep String directory) {
     (borrow connection).set_read_limit(15000);
-    mut Random dice = switch by Random::from_system() {
-        ok made => made,
-        error why => new Random(now_ns() as uint64),
-    };
+    mut Random dice = Random::from_system().or(new Random(now_ns() as uint64));
     mut String waiting = new String("");
     mut uint8[4096] chunk = [0; 4096];
     while true {
@@ -80,10 +77,7 @@ routine void serve(move mut Connection connection, deep String directory) {
         switch by find(ref waiting, "\r\n\r\n") {
             some end => {
                 str head = (ref waiting).as_str()[0..end];
-                int line = switch by find(ref head, "\r\n") {
-                    some at => at,
-                    none => end,
-                };
+                int line = find(ref head, "\r\n").or(copy end);
                 List<str> first = split(head[0..line], ' ');
                 bool stays = !contains(ref head, "Connection: close");
                 String out = if (ref first).len() == 3 {
@@ -91,39 +85,25 @@ routine void serve(move mut Connection connection, deep String directory) {
                 } else {
                     answer("400 Bad Request", "text/plain", "that is not a request\n", false);
                 };
-                bool sent = switch by (ref connection).write_text(ref out) {
-                    ok => true,
-                    error why => false,
-                };
+                bool sent = (ref connection).write_text(ref out).is_ok();
                 if !sent || !stays || (ref first).len() != 3 {
                     return;
                 }
                 waiting = new String((ref waiting).as_str()[end + 4..(ref waiting).len()]);
             }
             none => {
-                int count = switch by (ref connection).read(borrow chunk) {
-                    ok got => got,
-                    error why => 0,
-                };
+                int count = (ref connection).read(borrow chunk).or(0);
                 if count == 0 || (ref waiting).len() > 65536 {
                     return;
                 }
-                for (int i in 0..count) {
-                    (borrow waiting).push_byte(copy chunk[i]);
-                }
+                (borrow waiting).push_str(ref String::from_bytes_lossy(chunk[0..count]));
             }
         }
     }
 }
 
 int! main(copy str[] args) {
-    mut int port = 8080;
-    if (ref args).len() > 1 {
-        port = switch by parse_int(ref args[1]) {
-            some given => given,
-            none => 8080,
-        };
-    }
+    int port = if (ref args).len() > 1 { parse_int(ref args[1]).or(8080); } else { 8080; };
     String directory = new String(if (ref args).len() > 2 { args[2]; } else { "."; });
     mut Listener listener = new Listener(copy port)?;
     println(ref format "serving `{directory}` at http://localhost:{(ref listener).port()?}/");

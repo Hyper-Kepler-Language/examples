@@ -3,7 +3,7 @@
 //   [dependencies]
 //   mathlib = "../mathlib"
 //
-// Run it with `hklc run examples/packages/app/main.hkl`.
+// Run it with `hklc run packages/app/main.hkl`.
 
 import mathlib;           // the dependency's `lib.hkl`
 import mathlib::stats;    // the dependency's `stats.hkl`

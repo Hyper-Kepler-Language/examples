@@ -1,7 +1,9 @@
-// A program that runs: build it with `hklc run examples/hello.hkl`.
+// A first look at hkl. Run it with `hklc run hello.hkl`.
 
 import std::io;
+import std::string;
 
+// A type has fields. An enum has variants, and a variant can carry values.
 type Vec2 {
     float32 x;
     float32 y;
@@ -14,13 +16,14 @@ enum Shape {
     (float32, float32) Ellipse,
 }
 
+// `extend` gives a type methods. `switch by` looks at which variant a value is.
 extend Shape {
     float32 area(ref self) {
         return switch by self {
-            Shape::Circle r         => { 3.0 * r * r; }
-            Shape::Rect size        => { size.x * size.y; }
-            Shape::Empty            => { 0.0; }
-            Shape::Ellipse (rx, ry) => { 3.0 * rx * ry; }
+            Shape::Circle r         => 3.0 * r * r,
+            Shape::Rect size        => size.x * size.y,
+            Shape::Empty            => 0.0,
+            Shape::Ellipse (rx, ry) => 3.0 * rx * ry,
         };
     }
 
@@ -33,35 +36,12 @@ extend Shape {
     }
 }
 
-void show(ref str label, copy int value) {
-    print(ref label);
-    print(": ");
-    print_int(copy value);
-    println("");
-}
-
-// A type with a destructor: the compiler calls `drop` when the value dies.
-type Resource {
-    int id;
-}
-
-extend Resource with Drop {
-    void drop(borrow self) {
-        show("dropped resource", copy self.id);
-    }
-}
-
-void consume(move Resource resource) {
-    show("consumed resource", copy resource.id);
-}
-
+// Every parameter says how it is passed: `copy`, `ref`, `borrow`, `move` or `deep`.
 int factorial(copy int n) {
-    if n <= 1 {
-        return 1;
-    }
-    return n * factorial(n - 1);
+    return if n <= 1 { 1; } else { n * factorial(n - 1); };
 }
 
+// `int?` is an `int` or nothing. There is no null.
 int? find_first_even(copy int from, copy int to) {
     for (int i in from..to) {
         if i % 2 == 0 {
@@ -71,11 +51,13 @@ int? find_first_even(copy int from, copy int to) {
     return none;
 }
 
+// `int!MathError` is an `int` or a `MathError`. There are no exceptions.
 enum MathError {
     DivisionByZero,
     Error Wrapped,
 }
 
+// `auto` writes the conversion from the built-in `Error`.
 extend MathError with From<Error> auto;
 
 int!MathError divide(copy int a, copy int b) {
@@ -92,84 +74,68 @@ int! lookup(copy int key) {
     return key * 10;
 }
 
+// `?` hands a failure on to the caller. Here an `Error` becomes a `MathError`.
 int!MathError combined(copy int key, copy int divisor) {
-    int found = lookup(copy key)?;          // an `Error` becomes a `MathError`
-    int result = divide(copy found, copy divisor)?;
-    return result;
+    int found = lookup(copy key)?;
+    return divide(copy found, copy divisor);
 }
 
-// `?` passes an empty value on to the caller, so the caller must return a `T?` too.
-int? show_first_even(copy int from, copy int to) {
-    int value = find_first_even(copy from, copy to)?;
-    show("first even number", copy value);
-    return value;
+// A value has one owner. When the owner is done with it, `drop` is called.
+type Resource {
+    int id;
+}
+
+extend Resource with Drop {
+    void drop(borrow self) {
+        println(ref format "dropped resource: {self.id}");
+    }
+}
+
+void consume(move Resource resource) {
+    println(ref format "consumed resource: {resource.id}");
 }
 
 int!MathError main() {
     println("hello from hkl");
+    println(ref format "factorial(10): {factorial(10)}");
 
-    show("factorial(10)", factorial(10));
-
+    // A variable cannot change unless it is `mut`.
     mut int sum = 0;
-    mut int i = 0;
-    while true {
-        i += 1;
-        if i > 100 {
-            break;
-        }
+    for (int i in 0..101) {
         if i % 2 == 1 {
             continue;
         }
         sum += i;
     }
-    show("sum of even numbers to 100", copy sum);
+    println(ref format "sum of even numbers to 100: {sum}");
 
-    Shape circle = Shape::Circle(2.0);
-    Shape rect = Shape::Rect(new Vec2(3.0, 4.0));
-    Shape ellipse = Shape::Ellipse(1.0, 2.0);
-    print((ref circle).name());
-    show(" area", (ref circle).area() as int);
-    print((ref rect).name());
-    show(" area", (ref rect).area() as int);
-    print((ref ellipse).name());
-    show(" area", (ref ellipse).area() as int);
+    Shape[3] shapes = [Shape::Circle(2.0), Shape::Rect(new Vec2(3.0, 4.0)), Shape::Ellipse(1.0, 2.0)];
+    for (Shape shape in ref shapes) {
+        println(ref format "{(ref shape).name()} area: {(ref shape).area() as int}");
+    }
 
-    show_first_even(7, 20);
-    show_first_even(7, 8);                  // finds nothing, so nothing is printed
+    println(ref format "first even number: {find_first_even(7, 20)}");
+    println(ref format "combined(4, 8): {combined(4, 8)?}");
 
-    int quotient = combined(4, 8)?;
-    show("combined(4, 8)", copy quotient);
-
-    // `switch by` looks inside a `T!` or `T?` instead of passing a failure on.
+    // `switch by` looks inside a `T!` or a `T?` instead of handing a failure on.
     switch by divide(1, 0) {
-        ok value  => { show("1 / 0", copy value); }
+        ok value  => { println(ref format "1 / 0: {value}"); }
         error why => { println("1 / 0 failed"); }
     }
     switch by find_first_even(7, 8) {
-        some value => { show("found", copy value); }
+        some value => { println(ref format "found: {value}"); }
         none       => { println("no even number in 7..8"); }
     }
-
-    mut int a = 0;
-    int b = 1;
-    int c = 2;
-    int d = 3;
-    mode borrow (a) {
-        mode copy (b, c) {
-            a = b + c + move d;
-        }
-    }
-    show("mode block result", copy a);
 
     Resource first = new Resource(1);
     Resource second = new Resource(2);
     {
         Resource inner = new Resource(3);
-        show("inner scope has resource", copy inner.id);
+        println(ref format "inner scope has resource: {inner.id}");
     }
-    consume(move first);
-    heap Resource boxed = new Resource(4);
-    show("boxed resource", copy boxed.id);
+    consume(move first);                    // `first` is gone from here on
+    heap Resource boxed = new Resource(4);  // on the heap, freed like any other value
+    println(ref format "boxed resource: {boxed.id}");
 
     println("leaving main");
     return 0;

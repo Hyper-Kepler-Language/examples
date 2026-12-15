@@ -1,4 +1,4 @@
-// Namespaces. Run it with `hklc run examples/namespaces/main.hkl`.
+// Namespaces. Run it with `hklc run namespaces/main.hkl`.
 //
 // Every file is a namespace, named by the last part of its import (`units`) or by
 // what `as` says. Its public names can be used plainly or with that name in front.

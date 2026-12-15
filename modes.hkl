@@ -1,5 +1,8 @@
 // Mode blocks: a default passing mode for a whole block.
 
+import std::io;
+import std::string;
+
 type Account {
     int balance;
 }
@@ -12,7 +15,7 @@ int total(ref Account first, ref Account second) {
     return first.balance + second.balance;
 }
 
-void demo() {
+int main() {
     mut Account savings = new Account(100);
     mut Account wallet = new Account(20);
     int bonus = 5;
@@ -24,6 +27,7 @@ void demo() {
     mode ref {
         int sum = total(savings, wallet);
         int doubled = total(savings, savings);
+        println(ref format "together: {sum}, the savings twice: {doubled}");
     }
 
     // A list limits the block to those variables. Blocks nest, and the innermost
@@ -35,6 +39,7 @@ void demo() {
 
             // An explicit mode always wins over the block.
             int snapshot = total(ref savings, ref wallet);
+            println(ref format "after the bonus: {snapshot}");
         }
     }
 
@@ -47,4 +52,6 @@ void demo() {
             a = b + c + move d;
         }
     }
+    println(ref format "a = {a}");
+    return 0;
 }

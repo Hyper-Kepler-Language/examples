@@ -1,4 +1,9 @@
-// The running example from the design discussion.
+// The running example from the design discussion: an enum with an interface, code
+// compiled once for every variant, and memory of C that `drop` gives back.
+
+import std::io;
+import std::string;
+import std::memory;
 
 type Vec2 {
     float32 x;
@@ -19,10 +24,10 @@ interface HasArea {
 extend Shape with HasArea {
     float32 area(ref self) {
         return switch by self {
-            Shape::Circle r         => { 3.14159 * r * r; }
-            Shape::Rect size        => { size.x * size.y; }
-            Shape::Empty            => { 0.0; }
-            Shape::Ellipse (rx, ry) => { 3.14159 * rx * ry; }
+            Shape::Circle r         => 3.14159 * r * r,
+            Shape::Rect size        => size.x * size.y,
+            Shape::Empty            => 0.0,
+            Shape::Ellipse (rx, ry) => 3.14159 * rx * ry,
         };
     }
 }
@@ -35,11 +40,9 @@ float32 total(ref dynamic<Shape> s, copy int32 count) {
 // The local form: branch once here, then the rest is compiled per variant.
 float32 area_local(ref Shape s) {
     dynamic<Shape::Circle, Shape::Rect> narrowed = ref s;
-    return {
-        switch by narrowed {
-            Shape::Circle r  => { 3.14159 * r * r; }
-            Shape::Rect size => { size.x * size.y; }
-        };
+    return switch by narrowed {
+        Shape::Circle r  => 3.14159 * r * r,
+        Shape::Rect size => size.x * size.y,
     };
 }
 
@@ -54,18 +57,18 @@ type Memory {
 }
 
 extend Memory {
-    // A custom constructor: `new Memory(1024)?` calls this.
+    // A constructor of its own, which can fail: `new Memory(1024)?` calls it.
     Memory! new(copy int size) {
         ptr<uint8> data = unsafe { malloc(size as uint64); };
+        if (data as int) == 0 {
+            return Error::OutOfMemory;
+        }
         return Memory { data = move data; size = copy size; };
     }
 
-    void fill(borrow self) {
-        unsafe {
-            for (int i in 0..self.size) {
-                *offset(copy self.data, copy i) = 0;
-            }
-        }
+    void clear(borrow self) {
+        mut uint8[] bytes = unsafe { slice_of::<uint8>(copy self.data, copy self.size); };
+        fill(borrow bytes, 0);
     }
 }
 
@@ -77,19 +80,16 @@ extend Memory with Drop {
     }
 }
 
-copy ptr<uint8> offset(copy ptr<uint8> base, copy int index) {
-    return base;
-}
-
 void consume(move Memory memory) { }
 
 int! main() {
     Shape circle = Shape::Circle(2.0);
     float32 sum = total(ref circle, 3) + area_local(ref circle);
+    println(ref format "four circles: {sum}");
 
     mut Memory buf = new Memory(1024)?;
-    (borrow buf).fill();
-    consume(move buf);                       // moved; later use of buf is an error
+    (borrow buf).clear();
+    consume(move buf);                       // moved; a later use of `buf` is an error
     heap Memory big = new Memory(1 << 20)?;
     return 0;
 }
