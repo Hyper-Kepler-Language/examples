@@ -57,8 +57,7 @@ int main() {
         (borrow pending).push(invoke greet(copy i) in tasks);
     }
     for (Task<String> next in (borrow pending).drain()) {
-        String text = wait next;
-        println(ref text);
+        println(ref wait next);
     }
 
     // 4. Start one task and wait for it right away.

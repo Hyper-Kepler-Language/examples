@@ -25,8 +25,7 @@ int! main() {
     mut Map<str, int> counts = new Map<str, int>();
     for (str word in ref split(ref content, ' ')) {
         if !(ref word).is_empty() {
-            borrow int count = (borrow counts).get_or_insert(copy word, 0);
-            count += 1;
+            (borrow counts).get_or_insert(copy word, 0) += 1;
         }
     }
 

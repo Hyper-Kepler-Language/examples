@@ -72,8 +72,7 @@ int main() {
     live<bool> warm;
     invoke<step, warm> engine() in tasks;
     wait tasks;
-    int steps = copy step;
-    println(ref format "steps: {steps}");
+    println(ref format "steps: {step}");
     println(if warm { "warm"; } else { "cold"; });
 
     // 4. Naming them is not required. In an ordinary call, and in an `invoke`
