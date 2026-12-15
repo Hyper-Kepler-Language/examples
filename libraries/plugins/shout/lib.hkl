@@ -1,0 +1,15 @@
+// A plugin of ../host.hkl, as a dynamic library. Every plugin exports the same
+// functions by the same names; `rot13.c` is another one, written in C.
+
+public extern "C" int32 plugin_version() {
+    return 1;
+}
+
+// Changes the host's bytes where they are: small letters become capitals.
+public unsafe extern "C" void plugin_transform(copy ptr<uint8> text, copy uint64 length) {
+    for (int i in 0..(length as int)) {
+        if text[i] >= 'a' && text[i] <= 'z' {
+            text[i] = text[i] - 'a' + 'A';
+        }
+    }
+}

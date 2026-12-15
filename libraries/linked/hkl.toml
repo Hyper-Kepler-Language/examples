@@ -1,0 +1,7 @@
+[package]
+name = "linked"
+
+# The libraries, and where they are: run.ps1 and run.sh build them into ../build.
+[link]
+libraries = ["ledger", "checksum"]
+search = ["../build"]

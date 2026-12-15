@@ -1,0 +1,59 @@
+// Functions that the C library of every system has, called from hkl, and calling back
+// into hkl: `qsort` and `bsearch` compare with a function written here. Nothing is
+// named under `[link]`: every program is linked with the C library.
+
+import std::io;
+import std::string;
+
+// Numbers only, so C may move the bytes of a `Score` around as it likes.
+type Score {
+    int32 player;
+    int32 points;
+}
+
+extern "C" {
+    void qsort(copy ptr<uint8> base, copy uint64 count, copy uint64 size, copy extern function<int32(copy ptr<uint8>, copy ptr<uint8>)> compare);
+    ptr<uint8> bsearch(copy ptr<uint8> key, copy ptr<uint8> base, copy uint64 count, copy uint64 size, copy extern function<int32(copy ptr<uint8>, copy ptr<uint8>)> compare);
+}
+
+// C calls this with the addresses of two scores. It reads through them: `unsafe`.
+unsafe extern "C" int32 by_points(copy ptr<uint8> a, copy ptr<uint8> b) {
+    int32 x = (a as ptr<Score>)[0].points;
+    int32 y = (b as ptr<Score>)[0].points;
+    return if x < y { -1; } else if x > y { 1; } else { 0; };
+}
+
+// Safe to call: the address, the count and the size all come from the slice itself.
+void sort_by_points(borrow Score[] scores) {
+    if (ref scores).len() > 0 {
+        unsafe { qsort((borrow scores[0]) as ptr<uint8>, (ref scores).len() as uint64, size_of::<Score>() as uint64, by_points); }
+    }
+}
+
+// The score with these points, in scores sorted by points.
+Score? find_points(ref Score[] scores, copy int32 points) {
+    if (ref scores).len() == 0 {
+        return none;
+    }
+    Score key = new Score(0, copy points);
+    ptr<uint8> found = unsafe { bsearch((ref key) as ptr<uint8>, (ref scores[0]) as ptr<uint8>, (ref scores).len() as uint64, size_of::<Score>() as uint64, by_points); };
+    if (found as int) == 0 {
+        return none;
+    }
+    return unsafe { copy (found as ptr<Score>)[0]; };
+}
+
+int main() {
+    mut Score[5] scores = [new Score(1, 420), new Score(2, 980), new Score(3, 150), new Score(4, 610), new Score(5, 300)];
+    sort_by_points(borrow scores);
+    for (Score score in ref scores) {
+        println(ref format "player {score.player}: {score.points}");
+    }
+    for (int32 points in [610, 500]) {
+        switch by find_points(ref scores, copy points) {
+            some score => { println(ref format "{points} points: player {score.player}"); }
+            none => { println(ref format "{points} points: nobody"); }
+        }
+    }
+    return 0;
+}

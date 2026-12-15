@@ -1,0 +1,91 @@
+// Loads plugins while it runs, with `std::library`, and calls them all the same way:
+// every plugin exports `plugin_version` and `plugin_transform`, and may export the
+// variable `plugin_calls`. The plugins are named on the command line:
+//
+//     host shout rot13 ledger no_such_plugin
+//
+// A plain name is a file where the system looks for libraries: `shout.dll` beside the
+// program on Windows, `libshout.so` on the library path on Linux, `libshout.dylib` on
+// macOS. A path names the file itself.
+
+import std::io;
+import std::library;
+import std::list;
+import std::string;
+
+// What is found in a plugin belongs to its library, so it is kept beside it.
+type Plugin {
+    Library library;
+    extern function<void(copy ptr<uint8>, copy uint64)> transform;
+    ptr<uint8>? calls;
+}
+
+// Why a library is not a plugin.
+enum NotAPlugin {
+    LibraryError CannotOpen,
+    String Lacks,
+    int32 WrongVersion,
+}
+
+extend NotAPlugin with From<LibraryError> {
+    NotAPlugin from(move LibraryError why) {
+        return NotAPlugin::CannotOpen(move why);
+    }
+}
+
+Plugin!NotAPlugin load(ref str name) {
+    Library library = Library::open(ref name)?;
+    // A function is called as the type it is found as says, and nothing checks that the
+    // library agrees: so finding it is `unsafe`, as calling it is. A name the library
+    // does not export is `none`.
+    extern function<int32()>? version = unsafe { (ref library).find_function("plugin_version"); };
+    extern function<void(copy ptr<uint8>, copy uint64)>? transform = unsafe { (ref library).find_function("plugin_transform"); };
+    ptr<uint8>? calls = unsafe { (ref library).find_data("plugin_calls"); };
+    switch by version {
+        some found => {
+            int32 number = unsafe { found(); };
+            if number != 1 {
+                return NotAPlugin::WrongVersion(copy number);
+            }
+        }
+        none => { return NotAPlugin::Lacks(new String("plugin_version")); }
+    }
+    switch by transform {
+        some work => { return new Plugin(move library, copy work, copy calls); }
+        none => { return NotAPlugin::Lacks(new String("plugin_transform")); }
+    }
+}
+
+String! run(ref Plugin plugin, ref str text) {
+    mut List<uint8> bytes = List<uint8>::from_bytes((ref text).as_bytes());
+    unsafe { (plugin.transform)((borrow bytes[0]) as ptr<uint8>, (ref bytes).len() as uint64); }
+    // What a plugin wrote becomes hkl text only if it is UTF-8.
+    return String::from_bytes((ref bytes).as_slice());
+}
+
+int! main(copy str[] args) {
+    for (int i in 1..(ref args).len()) {
+        str name = copy args[i];
+        switch by load(ref name) {
+            ok plugin => {
+                String said = run(ref plugin, "Hello from the host")?;
+                println(ref format "{name}: {said}");
+                switch by plugin.calls {
+                    some place => {
+                        int32 calls = unsafe { (place as ptr<int32>)[0]; };
+                        println(ref format "{name}: plugin_calls = {calls}");
+                    }
+                    none => { println(ref format "{name}: exports no plugin_calls"); }
+                }
+            }
+            error NotAPlugin::CannotOpen why => {
+                // The words of the system differ from one system to the next.
+                eprintln(ref format "{why}");
+                println(ref format "{name}: cannot be opened");
+            }
+            error NotAPlugin::Lacks export => { println(ref format "{name}: not a plugin, it lacks {export}"); }
+            error NotAPlugin::WrongVersion number => { println(ref format "{name}: version {number}, not 1"); }
+        }
+    }
+    return 0;
+}

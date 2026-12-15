@@ -1,0 +1,7 @@
+[package]
+name = "checksum"
+library = "static"
+
+# C code that is compiled into the library with the hkl code.
+[link]
+sources = ["native/adler32.c"]

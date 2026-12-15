@@ -1,0 +1,78 @@
+// Settings, one `key = value` on a line, read by `kv`: a small library of C
+// (native/kv.c) wrapped for hkl. The calls of C stay in this file, each in `unsafe`;
+// what the package offers is safe: errors are `T!E`, the table of C is freed when
+// `Settings` dies, and a value that views it keeps it borrowed.
+
+import std::string;
+import std::text;
+
+// `kv_table` of C, only ever behind a pointer.
+type KvTable {
+}
+
+extern "C" {
+    int32 kv_parse(copy ptr<uint8> text, copy uint64 length, copy ptr<ptr<KvTable>> table, copy ptr<int32> line);
+    ptr<uint8> kv_get(copy ptr<KvTable> table, copy ptr<uint8> key, copy uint64 key_length, copy ptr<uint64> length);
+    uint64 kv_count(copy ptr<KvTable> table);
+    void kv_free(copy ptr<KvTable> table);
+}
+
+// The numbers of kv.h, and the line each mistake is on.
+public enum SettingsError {
+    OutOfMemory,
+    int NoEquals,
+    int EmptyKey,
+}
+
+public type Settings {
+    private ptr<KvTable> table;
+}
+
+extend Settings {
+    public Settings!SettingsError parse(ref str text) {
+        mut ptr<KvTable> table = null<KvTable>;
+        mut int32 line = 0;
+        int32 code = unsafe { kv_parse(str_start(ref text), str_length(ref text) as uint64, (borrow table) as ptr<ptr<KvTable>>, (borrow line) as ptr<int32>); };
+        switch by code {
+            0 => { return new Settings(copy table); }
+            2 => { return SettingsError::NoEquals(copy line); }
+            3 => { return SettingsError::EmptyKey(copy line); }
+            default => { return SettingsError::OutOfMemory; }
+        }
+    }
+
+    // The value of `key`: a view of the table's own bytes, so it keeps the settings
+    // borrowed while it is in use, and they cannot be freed under it. The bytes are
+    // part of the text that `parse` was given, cut at spaces and `=`: UTF-8 still.
+    public str? get(ref self, ref str key) {
+        mut uint64 length = 0;
+        ptr<uint8> value = unsafe { kv_get(copy self.table, str_start(ref key), str_length(ref key) as uint64, (borrow length) as ptr<uint64>); };
+        if (value as int) == 0 {
+            return none;
+        }
+        return unsafe { str_from(copy value, length as int); };
+    }
+
+    // The value of `key`, or `fallback`. The result views one of them, so both are
+    // borrowed while it is in use: the lifetime `a` says so.
+    public ref<a> str get_or<a>(ref<a> self, ref str key, ref<a> str fallback) {
+        switch by (ref self).get(ref key) {
+            some value => { return copy value; }
+            none => { return fallback; }
+        }
+    }
+
+    public int? get_int(ref self, ref str key) {
+        return parse_int((ref self).get(ref key)?);
+    }
+
+    public int count(ref self) {
+        return unsafe { kv_count(copy self.table) as int; };
+    }
+}
+
+extend Settings with Drop {
+    void drop(borrow self) {
+        unsafe { kv_free(copy self.table); }
+    }
+}

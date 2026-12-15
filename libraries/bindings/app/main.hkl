@@ -1,0 +1,28 @@
+// A program that uses the library of C `kv` through the package `settings`, which
+// wraps it. Nothing here is `unsafe`: the package keeps the promises that C needs.
+
+import settings;
+import std::io;
+import std::string;
+
+const str config = "# a game\nname = Saturn\nwidth = 1280\nheight = 720\n";
+
+int main() {
+    switch by Settings::parse(config) {
+        ok found => {
+            str name = (ref found).get_or("name", "untitled");
+            str title = (ref found).get_or("title", ref name);
+            int width = (ref found).get_int("width").or(800);
+            int depth = (ref found).get_int("depth").or(32);
+            println(ref format "{(ref found).count()} settings: {name}, {title}, {width}, {depth}");
+        }
+        error why => { println("the settings are wrong"); }
+    }
+    // A mistake in the text is an error of hkl, with the line that is wrong.
+    switch by Settings::parse("name = Saturn\nfullscreen\n") {
+        ok found => { println("read"); }
+        error SettingsError::NoEquals line => { println(ref format "line {line} has no `=`"); }
+        error why => { println("the settings are wrong"); }
+    }
+    return 0;
+}

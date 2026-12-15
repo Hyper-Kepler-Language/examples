@@ -1,0 +1,3 @@
+[package]
+name = "shout"
+library = "dynamic"

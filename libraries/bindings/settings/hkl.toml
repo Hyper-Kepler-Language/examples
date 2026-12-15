@@ -1,0 +1,8 @@
+[package]
+name = "settings"
+
+# The library of C that this package wraps. Its file is compiled into every program
+# that imports the package; the header is looked for in `native`.
+[link]
+sources = ["native/kv.c"]
+include = ["native"]

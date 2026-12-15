@@ -1,0 +1,33 @@
+// Checksums of bytes, as a static library: its code goes into the program that is
+// linked with it. CRC-32 is written here, Adler-32 in C (`native/adler32.c`).
+
+extern "C" {
+    uint32 checksum_adler32_update(copy uint32 adler, copy ptr<uint8> data, copy uint64 length);
+}
+
+// The table of CRC-32, made by the first call of an export.
+uint32[256] crc_table = make_crc_table();
+
+uint32[256] make_crc_table() {
+    mut uint32[256] table = [0; 256];
+    for (int n in 0..256) {
+        mut uint32 c = n as uint32;
+        for (int k in 0..8) {
+            c = if (c & 1) == 1 { 0xedb88320 ^ (c >> 1); } else { c >> 1; };
+        }
+        table[n] = copy c;
+    }
+    return table;
+}
+
+public unsafe extern "C" uint32 crc32(copy ptr<uint8> data, copy uint64 length) as "checksum_crc32" {
+    mut uint32 c = 0xffffffff;
+    for (int i in 0..(length as int)) {
+        c = crc_table[((c ^ data[i]) & 0xff) as int] ^ (c >> 8);
+    }
+    return c ^ 0xffffffff;
+}
+
+public unsafe extern "C" uint32 adler32(copy ptr<uint8> data, copy uint64 length) as "checksum_adler32" {
+    return checksum_adler32_update(1, copy data, copy length);
+}

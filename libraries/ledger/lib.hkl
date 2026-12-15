@@ -1,0 +1,195 @@
+// An expense ledger, as a dynamic library that C calls, and anything else that can
+// call C.
+//
+// The exports are the `public extern "C"` functions with a body. They take and give
+// only what C passes: numbers, enums with numbers, `ptr<T>` and `extern function<...>`.
+// They are a thin layer for C over ordinary hkl code, which stays inside the library.
+// `hklc build lib.hkl --header` also writes `ledger.h` for C.
+
+import std::env;
+import std::list;
+import std::string;
+import std::text;
+
+// In C a number: `typedef int32_t Category;` with `Category_Food` and so on.
+public enum Category: int32 {
+    Food = 1,
+    Rent,
+    Travel,
+}
+
+// A failure is a number that says which, and 0 is none, as C does it.
+public enum Status: int32 {
+    Ok = 0,
+    NoSuchEntry,
+    NotACategory,
+    NotAnAmount,
+}
+
+// Its fields are public numbers, so C sees them, laid out as C lays out a struct.
+public type Entry {
+    public int64 cents;
+    public Category category;
+}
+
+// C knows nothing like a `List`, so the header only names this type: C holds a
+// `Ledger *` that it got from `ledger_new` and gives back to `ledger_free`.
+public type Ledger {
+    List<Entry> entries;
+}
+
+// The first call of an export gives this its value, once.
+String currency = env_var("LEDGER_CURRENCY").or(new String("EUR"));
+
+// The largest amount, a billion: a sum of entries cannot overflow.
+const int64 most_cents = 100000000000;
+
+extend Ledger {
+    // The sum of one category, or of all.
+    int64 total(ref self, copy Category? only) {
+        mut int64 sum = 0;
+        for (Entry entry in ref self.entries) {
+            bool counted = switch by only {
+                some category => category == entry.category,
+                none => true,
+            };
+            if counted {
+                sum += entry.cents;
+            }
+        }
+        return sum;
+    }
+
+    String describe(ref self) {
+        int count = (ref self.entries).len();
+        String spent = money((ref self).total(none));
+        return format "{count} entries, {spent} {currency}";
+    }
+}
+
+String money(copy int64 cents) {
+    return format "{cents / 100}.{cents % 100:02}";
+}
+
+// "food 12.50" as an entry.
+Entry!Status parse_entry(ref str line) {
+    List<str> words = split(ref line, ' ');
+    if (ref words).len() != 2 {
+        return Status::NotAnAmount;
+    }
+    return new Entry(cents_of(ref words[1])?, category_named(ref words[0])?);
+}
+
+Category!Status category_named(ref str name) {
+    switch by name {
+        "food" => { return Category::Food; }
+        "rent" => { return Category::Rent; }
+        "travel" => { return Category::Travel; }
+        default => { return Status::NotACategory; }
+    }
+}
+
+int64!Status cents_of(ref str amount) {
+    switch by parse_float(ref amount) {
+        some units => {
+            int64 cents = (units * 100.0 + 0.5) as int64;
+            if cents >= 0 && cents <= most_cents {
+                return cents;
+            }
+        }
+        none => {}
+    }
+    return Status::NotAnAmount;
+}
+
+// `as "name"` is the name C calls. C has no modules, so it carries the library's.
+public extern "C" ptr<Ledger> make() as "ledger_new" {
+    ptr<Ledger> ledger = unsafe { hkl_mem_alloc(size_of::<Ledger>()) as ptr<Ledger>; };
+    unsafe { ledger[0] = new Ledger(new List<Entry>()); }
+    return ledger;
+}
+
+// Null is ignored, as `free` ignores it.
+public unsafe extern "C" void release(copy ptr<Ledger> ledger) as "ledger_free" {
+    if (ledger as int) == 0 {
+        return;
+    }
+    // Taken out of the memory, and dropped with its list when the function ends.
+    Ledger gone = move ledger[0];
+    hkl_mem_free(ledger as ptr<uint8>);
+}
+
+// A struct comes in by pointer. What C gives is checked first: a number out of range
+// would stop the whole program that the library is part of.
+public unsafe extern "C" Status add(copy mut ptr<Ledger> ledger, copy ptr<Entry> entry) as "ledger_add" {
+    if entry[0].cents < 0 || entry[0].cents > most_cents {
+        return Status::NotAnAmount;
+    }
+    if (entry[0].category as int32 as Category?).is_none() {
+        return Status::NotACategory;
+    }
+    (borrow ledger[0].entries).push(copy entry[0]);
+    return Status::Ok;
+}
+
+// Text comes in as a pointer and a length. `str_from` views C's bytes without a copy,
+// so the view is used only while the call lasts.
+public unsafe extern "C" Status add_text(copy ptr<Ledger> ledger, copy ptr<uint8> text, copy uint64 length) as "ledger_add_text" {
+    switch by parse_entry(str_from(copy text, length as int)) {
+        ok entry => { return add(copy ledger, (ref entry) as ptr<Entry>); }
+        error why => { return copy why; }
+    }
+}
+
+// A result that is more than a number is written through a pointer the caller gives;
+// the number that comes back says whether it was.
+public unsafe extern "C" Status get(copy ptr<Ledger> ledger, copy int64 index, copy ptr<Entry> out) as "ledger_get" {
+    if index < 0 || index >= (ref ledger[0].entries).len() {
+        return Status::NoSuchEntry;
+    }
+    out[0] = copy ledger[0].entries[index];
+    return Status::Ok;
+}
+
+public unsafe extern "C" int64 count(copy ptr<Ledger> ledger) as "ledger_count" {
+    return (ref ledger[0].entries).len();
+}
+
+public unsafe extern "C" int64 total(copy ptr<Ledger> ledger, copy Category category) as "ledger_total" {
+    return (ref ledger[0]).total(copy category);
+}
+
+// The mean entry, in whole euros (or whatever the currency is).
+public unsafe extern "C" float64 average(copy ptr<Ledger> ledger) as "ledger_average" {
+    int count = (ref ledger[0].entries).len();
+    if count == 0 {
+        return 0.0;
+    }
+    return ((ref ledger[0]).total(none) as float64) / (count as float64) / 100.0;
+}
+
+// Text goes out the way `snprintf` writes it: as much as fits into the caller's
+// buffer, a zero after it, and the length of the whole text as the result, so that a
+// caller whose buffer was too small can ask again with a larger one.
+public unsafe extern "C" uint64 summary(copy ptr<Ledger> ledger, copy ptr<uint8> buffer, copy uint64 size) as "ledger_summary" {
+    String text = (ref ledger[0]).describe();
+    int length = (ref text).len();
+    if size > 0 {
+        int fits = if (length as uint64) < size { length; } else { (size - 1) as int; };
+        for (int i in 0..fits) {
+            buffer[i] = copy text[i];
+        }
+        buffer[fits] = 0;
+    }
+    return length as uint64;
+}
+
+// A function of the caller, called for every entry with a pointer of the caller's own,
+// the usual shape of a callback in C.
+public unsafe extern "C" void each(copy ptr<Ledger> ledger, copy extern function<void(copy ptr<Entry>, copy ptr<uint8>)> visit, copy ptr<uint8> context) as "ledger_each" {
+    for (int i in 0..(ref ledger[0].entries).len()) {
+        // A copy: the callback may add to the ledger, and the list may move.
+        Entry entry = copy ledger[0].entries[i];
+        visit((ref entry) as ptr<Entry>, copy context);
+    }
+}

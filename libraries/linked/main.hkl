@@ -1,0 +1,56 @@
+// An hkl program linked with two libraries when it is built: `ledger`, a dynamic one,
+// and `checksum`, a static one. `[link]` in hkl.toml names them; the `extern "C"`
+// block declares what the program calls, as the libraries' headers do for C.
+//
+// This is how hkl uses a library of C, or of any language that makes one. Between two
+// packages of hkl a dependency is simpler and safer: see ../../packages.
+
+import std::io;
+import std::list;
+import std::string;
+
+// Only ever behind a pointer, as `Ledger *` is in C.
+type Ledger {
+}
+
+// The numbers of `Status` in ledger.h: an enum with numbers goes to and from C as one.
+enum Status {
+    Ok = 0,
+    NoSuchEntry,
+    NotACategory,
+    NotAnAmount,
+}
+
+extern "C" {
+    ptr<Ledger> ledger_new();
+    void ledger_free(copy ptr<Ledger> ledger);
+    Status ledger_add_text(copy ptr<Ledger> ledger, copy ptr<uint8> text, copy uint64 length);
+    uint64 ledger_summary(copy ptr<Ledger> ledger, copy ptr<uint8> buffer, copy uint64 size);
+    uint32 checksum_crc32(copy ptr<uint8> data, copy uint64 length);
+}
+
+int! main() {
+    ptr<Ledger> ledger = unsafe { ledger_new(); };
+    str[3] lines = ["rent 850", "food 12.50", "food twelve"];
+    for (str line in ref lines) {
+        Status status = unsafe { ledger_add_text(copy ledger, str_start(ref line), str_length(ref line) as uint64); };
+        // C may hand back a number that is none of these, so `default` is needed.
+        str said = switch by status {
+            Status::Ok => "added",
+            Status::NotACategory => "not a category",
+            Status::NotAnAmount => "not an amount",
+            default => "refused",
+        };
+        println(ref format "{line}: {said}");
+    }
+    // Asked for the length first, then given room for the text and the zero after it.
+    uint64 length = unsafe { ledger_summary(copy ledger, null<uint8>, 0); };
+    mut List<uint8> bytes = List<uint8>::filled((length + 1) as int, 0);
+    unsafe { ledger_summary(copy ledger, (borrow bytes[0]) as ptr<uint8>, length + 1); }
+    unsafe { ledger_free(copy ledger); }
+    // The library wrote bytes; they become an hkl text only if they are UTF-8.
+    String summary = String::from_bytes(ref bytes[0..(length as int)])?;
+    uint32 crc = unsafe { checksum_crc32(str_start(ref summary), str_length(ref summary) as uint64); };
+    println(ref format "{summary} (crc32 {crc:08x})");
+    return 0;
+}

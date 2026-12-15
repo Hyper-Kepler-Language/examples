@@ -1,0 +1,11 @@
+# run.ps1 and run.sh build into build/, which ../.gitignore leaves out. These are for
+# a library built in place, beside its lib.hkl.
+*.dll
+*.lib
+*.exp
+*.so
+*.a
+*.dylib
+/ledger/ledger.h
+/checksum/checksum.h
+/plugins/shout/shout.h
