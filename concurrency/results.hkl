@@ -10,7 +10,7 @@ import std::text;
 // `routine` says that a function may be started as a task. It stays an ordinary
 // function: it can be called like any other.
 routine int count_words(ref str text) {
-    return split(ref text, ' ').len();
+    return words(ref text).len();
 }
 
 // A task can take a `borrow`: until the wait, nothing else may touch the value.

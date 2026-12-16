@@ -22,11 +22,10 @@ int! main() {
     };
 
     // The words are views of `content`, so the map only stores where each one is.
+    // `words` splits on spaces, tabs and line breaks, and gives no empty words.
     mut Map<str, int> counts = new Map<str, int>();
-    for (str word in ref split(ref content, ' ')) {
-        if !(ref word).is_empty() {
-            (borrow counts).get_or_insert(copy word, 0) += 1;
-        }
+    for (str word in ref words(ref content)) {
+        (borrow counts).get_or_insert(copy word, 0) += 1;
     }
 
     // A map keeps its entries in the order they were added.
