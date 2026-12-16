@@ -12,6 +12,7 @@ import std::io;
 import std::library;
 import std::list;
 import std::string;
+import std::text;
 
 // What is found in a plugin belongs to its library, so it is kept beside it.
 type Plugin {
