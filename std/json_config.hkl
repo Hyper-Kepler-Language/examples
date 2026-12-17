@@ -1,0 +1,97 @@
+// Reads the settings of a server from a JSON file and writes them back, using
+// `Json` and `@json` of the standard library.
+//
+//   hklc run std/json_config.hkl         a sample, written to a file and read back
+//   hklc build std/json_config.hkl -o json_config.exe
+//   json_config.exe server.json         reads that file
+//
+// The JSON names its keys as JSON files often do (`listen-port`); the fields keep
+// names of hkl. What only the running program knows is not written at all.
+
+import std::env;
+import std::fs;
+import std::io;
+import std::json;
+import std::list;
+import std::map;
+import std::string;
+
+// One place the server forwards to. Without `@json`, the keys are the field names.
+type Upstream {
+    String host;
+    uint16 port;
+    // May be missing from the file: it is then `none`.
+    int? weight;
+}
+
+// Reading a value starts from its zero, and reads every field that is not skipped.
+// `with Zero` says that every field zero is a value of the type, so the compiler
+// has no info to give about the fields that start as zero.
+extend Upstream with Zero { }
+extend Upstream with Json auto;
+
+// A key that is none of the fields is an error: `listen-prot` is not quietly lost.
+type Settings {
+    @json(name = "listen-port") uint16 port;
+    @json(name = "worker-count") int workers;
+    List<Upstream> upstreams;
+    // Headers to add to every answer, by name.
+    Map<String, String> headers;
+    // Filled in while the program runs, from what it finds: never read or written.
+    @json(skip = true) int requests_served;
+}
+
+extend Settings with Zero { }
+extend Settings with Json auto;
+
+// How many requests every upstream takes, out of 100.
+void show_shares(ref Settings settings) {
+    mut int total = 0;
+    for (int i in 0..(ref settings.upstreams).len()) {
+        total += (copy settings.upstreams[i].weight).or(1);
+    }
+    for (int i in 0..(ref settings.upstreams).len()) {
+        ref Upstream upstream = ref settings.upstreams[i];
+        int share = (copy upstream.weight).or(1) * 100 / total;
+        println(ref format "  {upstream.host}:{upstream.port} takes {share} of 100");
+    }
+}
+
+String! sample_file() {
+    mut Map<String, String> headers = new Map<String, String>();
+    (borrow headers).insert(new String("server"), new String("hkl"));
+    mut List<Upstream> upstreams = new List<Upstream>();
+    (borrow upstreams).push(new Upstream(new String("10.0.0.1"), 9000, 3));
+    (borrow upstreams).push(new Upstream(new String("10.0.0.2"), 9000, none));
+    Settings settings = new Settings(8080, 4, move upstreams, move headers, 0);
+    String path = path_join(ref temp_dir(), "hkl-json-config.json");
+    write_file(ref path, ref json_encode(ref settings))?;
+    return path;
+}
+
+int! main() {
+    List<String> arguments = args();
+    String path = if (ref arguments).len() > 1 {
+        new String(ref arguments[1]);
+    } else {
+        sample_file()?;
+    };
+    String text = read_file(ref path)?;
+    println(ref format "{path}: {text}");
+
+    switch by json_decode::<Settings>(ref text) {
+        ok settings => {
+            println(ref format "listening on port {settings.port} with {settings.workers} workers");
+            show_shares(ref settings);
+            for (int i in 0..(ref settings.headers).len()) {
+                println(ref format "  header {(ref settings.headers).key_at(copy i)}: {(ref settings.headers).value_at(copy i)}");
+            }
+        }
+        error why => {
+            // As in "`upstreams[1].port`: expected a whole number, found a text".
+            eprintln(ref format "{path}: {why}");
+            return 1;
+        }
+    }
+    return 0;
+}
