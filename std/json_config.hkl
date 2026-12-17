@@ -25,9 +25,6 @@ type Upstream {
 }
 
 // Reading a value starts from its zero, and reads every field that is not skipped.
-// `with Zero` says that every field zero is a value of the type, so the compiler
-// has no info to give about the fields that start as zero.
-extend Upstream with Zero { }
 extend Upstream with Json auto;
 
 // A key that is none of the fields is an error: `listen-prot` is not quietly lost.
@@ -41,7 +38,6 @@ type Settings {
     @json(skip = true) int requests_served;
 }
 
-extend Settings with Zero { }
 extend Settings with Json auto;
 
 // How many requests every upstream takes, out of 100.
